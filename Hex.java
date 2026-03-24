@@ -7,6 +7,10 @@ import javax.swing.*;
 public class Hex extends JPanel
 {
 
+    public interface MoveListener {
+        void onMoveRequested(int q, int r);
+    }
+
 
     public int boardState[][];
 
@@ -14,11 +18,20 @@ public class Hex extends JPanel
     
     float hexagonFillPercentage = 0.9f; //Percentage of the hexagon's area to fill (for visual spacing).
     final int BOARD_SIZE = 6; //Define the size of the board (6x6 for a hex grid).
-    
-    int currentPlayer = 1; //Track the current player (1 or 2).
+
+    private int currentPlayer = 1;
+    private int winner = 0;
+    private int localPlayer = 0;
+    private MoveListener moveListener;
 
     public Hex()
     {
+        this(null);
+    }
+
+    public Hex(MoveListener moveListener)
+    {
+        this.moveListener = moveListener;
         boardState = new int[BOARD_SIZE][BOARD_SIZE]; //Initialize the board state for a hex grid.
         hexagons = new Hexagon[BOARD_SIZE][BOARD_SIZE]; //Initialize the hexagon array to hold the hexagons for display.
 
@@ -46,34 +59,31 @@ public class Hex extends JPanel
                         if(withinHexagon(hexagons[i][j], x, y))
                         {
                             System.out.println("Clicked on hexagon at (" + i + ", " + j + ")");
-                            // Update the board state for the clicked hexagon
-                            if(boardState[i][j] == 0) // Only allow placing on empty cells
+                            if(boardState[i][j] == 0 && moveListener != null && winner == 0) // Only allow placing on empty cells
                             {
-                                boardState[i][j] = currentPlayer; // Set the cell to the current player's number
-                                currentPlayer = 3 - currentPlayer; // Switch player (1 to 2, or 2 to 1)
-                                repaint(); // Repaint the panel to reflect the changes
+                                moveListener.onMoveRequested(i, j);
                             }
                             break; // Exit after handling the click
                         }
                     }
                 }
-                if(checkWin(currentPlayer == 1 ? 2 : 1)) // Check if the previous player has won after the move
-                {
-                    JOptionPane.showMessageDialog(null, "Player " + (currentPlayer == 1 ? 2 : 1) + " wins!"); // Show a dialog announcing the winner
-                    // Reset the game
-                    for (int i = 0; i < BOARD_SIZE; i++)
-                    {
-                        for (int j = 0; j < BOARD_SIZE; j++)
-                        {
-                            boardState[i][j] = 0; // Reset the board state to empty
-                        }
-                    }
-                    currentPlayer = 1; // Reset to player 1
-                    repaint(); // Repaint the panel to reflect the reset
-                }
                 System.out.println("Mouse pressed at coordinates: (" + x + ", " + y + ")");
             }
         });
+    }
+
+    public void setMoveListener(MoveListener moveListener) {
+        this.moveListener = moveListener;
+    }
+
+    public void applyServerState(int[][] state, int currentPlayer, int winner, int localPlayer) {
+        for (int i = 0; i < BOARD_SIZE; i++) {
+            System.arraycopy(state[i], 0, boardState[i], 0, BOARD_SIZE);
+        }
+        this.currentPlayer = currentPlayer;
+        this.winner = winner;
+        this.localPlayer = localPlayer;
+        repaint();
     }
 
     
@@ -157,6 +167,11 @@ public class Hex extends JPanel
                 DisplayHexagon(g, hexagons[q][r]);
             }
         }
+
+        g.setColor(Color.BLACK);
+        String turnText = winner == 0 ? "Turn: Player " + currentPlayer : "Winner: Player " + winner;
+        String youText = localPlayer == 0 ? "You: Spectator" : "You: Player " + localPlayer;
+        g.drawString(turnText + " | " + youText, 10, 20);
     }
 
     private float getHexagonSize(Graphics g)
@@ -212,12 +227,10 @@ public class Hex extends JPanel
     
     public static void main(String[] args)
     {
-
-        // Create a JFrame (the window)
         JFrame frame = new JFrame("Hex");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setSize(600, 600); // Set the size of the window
-        frame.add(new Hex()); // Add the custom JPanel
-        frame.setVisible(true); // Display the window
+        frame.setSize(600, 600);
+        frame.add(new Hex());
+        frame.setVisible(true);
     }
 }
