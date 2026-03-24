@@ -1,27 +1,40 @@
+//Author: Jacob Miller
+
 
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import javax.swing.*;
 
+//Hex handles the display of the game, as well as some of the interaction.
 public class Hex extends JPanel
 {
 
+    //Interface for handling move requests from the UI. The Client class will implement this interface to send moves to the server when the user clicks on a hexagon.
     public interface MoveListener {
         void onMoveRequested(int q, int r);
     }
 
 
+    //Represents the current state of the board, where 0 = empty, 1 = player 1, 2 = player 2.
     public int boardState[][];
 
+    //Holds the hexagons for display, which are updated based on the board state. Each hexagon has a color and position that corresponds to its location on the board.
     private Hexagon hexagons[][]; //Array to hold the hexagons to be displayed.
+    
     
     float hexagonFillPercentage = 0.9f; //Percentage of the hexagon's area to fill (for visual spacing).
     final int BOARD_SIZE = 6; //Define the size of the board (6x6 for a hex grid).
 
+    //Whose turn it is (1 or 2)
     private int currentPlayer = 1;
+
+    //Who won the game (0 = no winner, 1 = player 1 wins, 2 = player 2 wins).
     private int winner = 0;
+
+    //The local player's number (0 = spectator, 1 = player 1, 2 = player 2).
     private int localPlayer = 0;
+
     private MoveListener moveListener;
 
     public Hex()
@@ -45,6 +58,7 @@ public class Hex extends JPanel
             }
         }
 
+        //Listen for mouse clicks to handle user interaction with the hexagons.
         this.addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
@@ -72,10 +86,12 @@ public class Hex extends JPanel
         });
     }
 
+    //Setter for the move listener, allowing the Client class to set itself as the listener to handle move requests from the UI.
     public void setMoveListener(MoveListener moveListener) {
         this.moveListener = moveListener;
     }
 
+    //Applies the state received from the server to the local board and updates the display. This is called by the Client class when it receives a new game state from the server.
     public void applyServerState(int[][] state, int currentPlayer, int winner, int localPlayer) {
         for (int i = 0; i < BOARD_SIZE; i++) {
             System.arraycopy(state[i], 0, boardState[i], 0, BOARD_SIZE);
@@ -86,7 +102,7 @@ public class Hex extends JPanel
         repaint();
     }
 
-    
+    //Checks if the given player has won the game.
     public boolean checkWin(int player)
     {
         //A win for player 1 is to connect q=0 to q = BOARD_SIZE-1, and for player 2 is to connect r=0 to r=BOARD_SIZE-1.
@@ -116,6 +132,8 @@ public class Hex extends JPanel
         return false;
     }
 
+    //Depth first search to check for a winning path for the given player starting from the given coordinate.
+    //Note, This is a helper for the checkWin function, making it separate from the ComputerClient's dfs for deciding moves. 
     public boolean DFS(HexCoordinate start, int player, boolean[][] visited)
     {
         //A simple depth first search to check if there's a path from the start coordinate to the opposite side of the board for the given player.
