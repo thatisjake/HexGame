@@ -6,13 +6,12 @@ import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
-
-//  CODE FOR COMPUTER VS COMPUTER: Import Swing classes for mode selection dialog and Manager GUI
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 public class Manager {
+
     private static final int BOARD_SIZE = 6;
 
 
@@ -372,7 +371,7 @@ public class Manager {
     }
 
     public static void main(String[] args) {
-        final int port = args.length > 0 ? Integer.parseInt(args[0]) : 6000;
+        final int port = args.length > 0 ? Integer.parseInt(args[0]) : 5000;
 
         boolean serverOnly = args.length > 1 && "server-only".equalsIgnoreCase(args[1]);
 

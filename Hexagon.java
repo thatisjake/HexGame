@@ -1,4 +1,4 @@
-
+//Author: Jacob Miller
 import java.awt.Color;
 
 //A class to represent a drawn hexigon

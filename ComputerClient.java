@@ -1,4 +1,4 @@
-// Author: Yaswitha Mannava
+// Author: Yaswitha Mannava & Jacob Miller (For just the computer AI)
 //
 // CODE FOR COMPUTER VS COMPUTER: This is the ComputerClient class.
 // Purpose: Acts as an automated computer player for the Hex game. It connects
@@ -284,44 +284,185 @@ public class ComputerClient {
     }
 
     /**
-     * makeOneComputerMove: Picks ONE random empty cell on the board and sends a MOVE command
-     *                      to the Manager server. This is the core of the computer's "AI" —
-     *                      it simply chooses randomly from all available empty cells.
+     * makeOneComputerMove: Selects and sends ONE move to the Manager server using a
+     *                      DFS-based strategy. The decision process is:
+     *                        1. Play any immediately winning move.
+     *                        2. Block any immediately winning move for the opponent.
+     *                        3. Use DFS to score each candidate move by how far the resulting
+     *                           chain reaches toward the goal edge, and pick the best.
      *
      * Inputs:  Uses localBoard (the current board state) and out (the server writer).
-     * Outputs: Sends a "MOVE q r" message to the server, where q and r are the coordinates
-     *          of the randomly chosen empty cell. Logs the move to the console.
+     * Outputs: Sends a "MOVE q r" message to the server. Logs the move type to the console.
      */
     private void makeOneComputerMove() {
-        PrintWriter writer = out; // Get a local reference to the output writer
-        // If the writer is null (not connected) or the game is already over, do nothing
+        PrintWriter writer = out;
         if (writer == null || winner != 0) {
             return;
         }
 
-        // Build a list of all empty cells on the board that the computer can place a piece on
-        List<int[]> emptyCells = new ArrayList<>(); // List to hold coordinates of empty cells
-        for (int q = 0; q < BOARD_SIZE; q++) {         // Iterate over each column of the board
-            for (int r = 0; r < BOARD_SIZE; r++) {     // Iterate over each row of the board
-                if (localBoard[q][r] == 0) {           // Check if this cell is empty (0 = no piece)
-                    emptyCells.add(new int[]{q, r});   // Add the empty cell's coordinates to the list
+        // Snapshot the board so the background thread works on a consistent view.
+        int[][] board = localBoard;
+        int opponent = (localPlayer == 1) ? 2 : 1;
+
+        // Collect all empty cells.
+        List<int[]> emptyCells = new ArrayList<>();
+        for (int q = 0; q < BOARD_SIZE; q++) {
+            for (int r = 0; r < BOARD_SIZE; r++) {
+                if (board[q][r] == 0) {
+                    emptyCells.add(new int[]{q, r});
                 }
             }
         }
 
-        // If there are no empty cells left, the board is full — do nothing
         if (emptyCells.isEmpty()) {
             return;
         }
 
-        // Shuffle the list of empty cells to randomize the selection
-        Collections.shuffle(emptyCells);
-        int[] cell = emptyCells.get(0); // Pick the first cell from the shuffled list (random choice)
+        // 1. Play an immediately winning move if one exists.
+        for (int[] cell : emptyCells) {
+            // Simulate placing our piece in this cell and check if it creates a winning path.
+            int[][] sim = simulateMove(board, cell[0], cell[1], localPlayer);
+            if (checkWinOnBoard(sim, localPlayer)) {
+                sendMove(writer, cell[0], cell[1], "winning");
+                return;
+            }
+        }
 
-        // Send the move command to the Manager server in the format "MOVE column row"
-        writer.println("MOVE " + cell[0] + " " + cell[1]);
-        // Log the move to the console for debugging and observation
-        System.out.println("[" + id + "] Computer move: (" + cell[0] + ", " + cell[1] + ")");
+        // 2. Block the opponent's immediately winning move.
+        for (int[] cell : emptyCells) {
+            // Simulate placing the opponent's piece in this cell and check if it creates a winning path.
+            int[][] sim = simulateMove(board, cell[0], cell[1], opponent);
+            if (checkWinOnBoard(sim, opponent)) {
+                sendMove(writer, cell[0], cell[1], "blocking");
+                return;
+            }
+        }
+
+        // 3. DFS heuristic: score every candidate move and pick the best.
+        //    Score = (our chain-progress after the move) * 2 − (opponent chain-progress after the move).
+        //    Shuffle first so that ties are broken randomly rather than always favouring (0,0).
+        Collections.shuffle(emptyCells);
+        int bestScore = Integer.MIN_VALUE;
+        int[] bestCell = emptyCells.get(0);
+
+        for (int[] cell : emptyCells) {
+            int[][] sim = simulateMove(board, cell[0], cell[1], localPlayer);
+            int myProgress   = dfsChainScore(sim, localPlayer);
+            int oppProgress  = dfsChainScore(sim, opponent);
+            int score = myProgress * 2 - oppProgress;
+            if (score > bestScore) {
+                bestScore = score;
+                bestCell  = cell;
+            }
+        }
+
+        sendMove(writer, bestCell[0], bestCell[1], "DFS");
+    }
+
+    // -------------------------------------------------------------------------
+    // DFS helper methods
+    // -------------------------------------------------------------------------
+
+    /** Sends a MOVE command and logs which strategy chose it. */
+    private void sendMove(PrintWriter writer, int q, int r, String strategy) {
+        writer.println("MOVE " + q + " " + r);
+        System.out.println("[" + id + "] Computer " + strategy + " move: (" + q + ", " + r + ")");
+    }
+
+    /** Returns a copy of board with (q, r) set to player. */
+    private int[][] simulateMove(int[][] board, int q, int r, int player) {
+        int[][] copy = new int[BOARD_SIZE][BOARD_SIZE];
+        for (int i = 0; i < BOARD_SIZE; i++) {
+            System.arraycopy(board[i], 0, copy[i], 0, BOARD_SIZE);
+        }
+        copy[q][r] = player;
+        return copy;
+    }
+
+    /**
+     * checkWinOnBoard: Returns true if player has a winning path on board.
+     *   Player 1 wins by connecting q=0 to q=BOARD_SIZE-1.
+     *   Player 2 wins by connecting r=0 to r=BOARD_SIZE-1.
+     */
+    private boolean checkWinOnBoard(int[][] board, int player) {
+        boolean[][] visited = new boolean[BOARD_SIZE][BOARD_SIZE];
+        for (int i = 0; i < BOARD_SIZE; i++) {
+            int q = (player == 1) ? 0 : i;
+            int r = (player == 1) ? i : 0;
+            if (board[q][r] == player && !visited[q][r]) {
+                if (dfsWinCheck(board, q, r, player, visited)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** DFS that returns true when player's pieces reach the opposite goal edge. */
+    private boolean dfsWinCheck(int[][] board, int q, int r, int player, boolean[][] visited) {
+        visited[q][r] = true;
+        if (player == 1 && q == BOARD_SIZE - 1) return true;
+        if (player == 2 && r == BOARD_SIZE - 1) return true;
+        int[][] dirs = {{1, 0}, {1, -1}, {0, -1}, {-1, 0}, {-1, 1}, {0, 1}};
+        for (int[] d : dirs) {
+            int nq = q + d[0], nr = r + d[1];
+            if (nq >= 0 && nq < BOARD_SIZE && nr >= 0 && nr < BOARD_SIZE
+                    && !visited[nq][nr] && board[nq][nr] == player) {
+                if (dfsWinCheck(board, nq, nr, player, visited)) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * dfsChainScore: Measures how far player's chain has advanced on board.
+     *   For player 1 the "progress" coordinate is q; for player 2 it is r.
+     *   The score is the maximum progress coordinate reachable by DFS from any
+     *   start-edge cell of that player.  Any isolated pieces not connected to the
+     *   start edge are also counted so early-game moves are scored meaningfully.
+     */
+    private int dfsChainScore(int[][] board, int player) {
+        boolean[][] visited = new boolean[BOARD_SIZE][BOARD_SIZE];
+        int score = 0;
+
+        // DFS from every start-edge cell that belongs to player.
+        for (int i = 0; i < BOARD_SIZE; i++) {
+            int q = (player == 1) ? 0 : i;
+            int r = (player == 1) ? i : 0;
+            if (board[q][r] == player && !visited[q][r]) {
+                score = Math.max(score, dfsMaxCoord(board, q, r, player, visited));
+            }
+        }
+
+        // Also account for isolated pieces not yet connected to the start edge.
+        for (int q = 0; q < BOARD_SIZE; q++) {
+            for (int r = 0; r < BOARD_SIZE; r++) {
+                if (board[q][r] == player && !visited[q][r]) {
+                    int coord = (player == 1) ? q : r;
+                    score = Math.max(score, coord);
+                }
+            }
+        }
+
+        return score;
+    }
+
+    /**
+     * dfsMaxCoord: DFS over connected player cells; returns the maximum goal-axis
+     *              coordinate (q for player 1, r for player 2) found in this component.
+     */
+    private int dfsMaxCoord(int[][] board, int q, int r, int player, boolean[][] visited) {
+        visited[q][r] = true;
+        int best = (player == 1) ? q : r;
+        int[][] dirs = {{1, 0}, {1, -1}, {0, -1}, {-1, 0}, {-1, 1}, {0, 1}};
+        for (int[] d : dirs) {
+            int nq = q + d[0], nr = r + d[1];
+            if (nq >= 0 && nq < BOARD_SIZE && nr >= 0 && nr < BOARD_SIZE
+                    && !visited[nq][nr] && board[nq][nr] == player) {
+                best = Math.max(best, dfsMaxCoord(board, nq, nr, player, visited));
+            }
+        }
+        return best;
     }
 
     /**

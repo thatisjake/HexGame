@@ -1,6 +1,6 @@
 # HexGame - Manager/Client Architecture
 
-**Author:** Yaswitha Mannava
+**Author:** Yaswitha Mannava & Jacob Miller
 
 ## Overview
 Hex is a two-player strategy board game played on a 6×6 hexagonal grid. Players take turns placing pieces on empty hexagons. Player 1 (Blue) wins by connecting the left edge to the right edge (column 0 to column 5). Player 2 (Red) wins by connecting the top edge to the bottom edge (row 0 to row 5). The game uses a client-server networking architecture where a Manager (server) coordinates two Clients (players) over TCP sockets.
@@ -17,7 +17,7 @@ The program supports three game modes, selectable via a dialog box that appears 
 ### 2. Computer vs Computer 
 - Two computer players automatically generate random moves.
 - Each computer makes **1 move per turn**, then the turn switches to the other computer.
-- Three windows are displayed:
+- 3 windows are displayed:
   - **Computer Player - Client-1**: Computer 1's board view (Player 1, Blue).
   - **Computer Player - Client-2**: Computer 2's board view (Player 2, Red).
   - **Manager - Game Observer**: The Manager's spectator board view.
